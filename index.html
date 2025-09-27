@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ama Bus - Frontend App</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<style>
+body{margin:0;font-family:'Segoe UI',sans-serif;overflow:hidden;}
+.page{display:none;height:100vh;flex-direction:column;}
+#homePage, #busPage, #stopPage{display:flex;align-items:center;justify-content:center;flex-direction:column;background:#34495e;color:white;}
+h1,h2,h3{margin:10px;}
+button{padding:10px 20px;margin:10px;border:none;border-radius:20px;background:#27ae60;color:white;cursor:pointer;transition:0.3s;font-weight:bold;}
+button:hover{background:#2ecc71;}
+#mapPage{display:flex;flex-direction:column;height:100vh;}
+#mapContainer{flex:3;position:relative;}
+#map{width:100%;height:100%;}
+#sidebar{flex:1;background:#f5f5f5;padding:10px;overflow-y:auto;box-shadow:-2px 0 5px rgba(0,0,0,0.1);}
+.bus-card,.stop-card{margin-bottom:10px;padding:12px;border-radius:12px;cursor:pointer;transition:0.3s;box-shadow:0 2px 6px rgba(0,0,0,0.1);}
+.bus-card:hover{transform:scale(1.02);}
+.stop-card:hover{background:#dcdcdc;}
+input, select{padding:8px;border-radius:20px;border:none;outline:none;margin:5px;}
+#topBar{padding:10px;background:#2c3e50;color:white;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 2px 5px rgba(0,0,0,0.2);}
+@media(max-width:800px){#mapPage{flex-direction:column;}#mapContainer{flex:2;height:300px;}#sidebar{flex:1;}}
+.gradient1{background:linear-gradient(45deg,#2980b9,#3498db);color:white;}
+.gradient2{background:linear-gradient(45deg,#27ae60,#2ecc71);color:white;}
+</style>
+</head>
+<body>
+
+<!-- HOME PAGE -->
+<div id="homePage" class="page" style="display:flex; 
+    background-image: url('bus1.jpg'); 
+    background-size: cover; 
+    background-position: center;
+    background-repeat: no-repeat;">">
+<h1>Welcome to Track My Bus</h1>
+<select id="citySelect">
+  <option value="">Select a City</option>
+  <option value="Bhubaneswar">Bhubaneswar</option>
+  <option value="Berhampur">Berhampur</option>
+  <option value="Varanasi">Varanasi</option>
+  <option value="Delhi">Delhi</option>
+  <option value="Mumbai">Mumbai</option>
+  <option value="Kolkata">Kolkata</option>
+  <option value="Chennai">Chennai</option>
+  <option value="Bangalore">Bangalore</option>
+  <option value="Hyderabad">Hyderabad</option>
+  <option value="Pune">Pune</option>
+</select>
+<button onclick="enterMap()">Go to Map</button>
+</div>
+
+<!-- MAP PAGE -->
+<div id="mapPage" class="page">
+<div id="topBar">
+<select id="routeFilter" onchange="updateSidebar()"><option value="all">All Routes</option></select>
+<input type="text" id="stopSearch" placeholder="Search Stop" oninput="updateSidebar()"/>
+<input type="text" id="routeSearch" placeholder="Search Route" oninput="updateSidebar()"/>
+<button onclick="showPage('homePage')">Home</button>
+<button onclick="showPage('busPage')">Bus Details</button>
+<button onclick="showPage('stopPage')">Stop Details</button>
+</div>
+<div style="display:flex;flex:1;">
+<div id="mapContainer"><div id="map"></div></div>
+<div id="sidebar">
+<h2>Sidebar</h2>
+<h3>Buses</h3><ul id="busList"></ul>
+<h3>Stops</h3><ul id="stopList"></ul>
+</div>
+</div>
+</div>
+
+<!-- BUS DETAILS PAGE -->
+<div id="busPage" class="page">
+<h2>Bus Details</h2>
+<ul id="busDetails" style="list-style:none;padding:10px;"></ul>
+<button onclick="showPage('mapPage')">Back to Map</button>
+</div>
+
+<!-- STOP DETAILS PAGE -->
+<div id="stopPage" class="page">
+<h2>Stop Details</h2>
+<ul id="stopDetails" style="list-style:none;padding:10px;"></ul>
+<button onclick="showPage('mapPage')">Back to Map</button>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+// PAGE SWITCH
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.style.display='none');
+  document.getElementById(id).style.display='flex';
+}
+
+// CITY COORDS & STOPS
+var cityCoords = {
+  "Bhubaneswar": [20.2961,85.8245],
+  "Berhampur": [19.3140,84.7916],
+  "Varanasi": [25.3176,82.9739],
+  "Delhi": [28.6448,77.2167],
+  "Mumbai": [19.0760,72.8774],
+  "Kolkata": [22.5726,88.3639],
+  "Chennai": [13.0827,80.2707],
+  "Bangalore": [12.9716,77.5946],
+  "Hyderabad": [17.3850,78.4867],
+  "Pune": [18.5204,73.8567]
+};
+
+var cityStops = {
+  "Berhampur": [
+    {name:"Bus Stand", lat:19.3135,lng:84.7910},
+    {name:"Medical College", lat:19.3147,lng:84.7940},
+    {name:"Kalinga School", lat:19.3160,lng:84.7925},
+    {name:"Gopalpur Road", lat:19.3125,lng:84.7905},
+    {name:"Berhampur University", lat:19.3180,lng:84.7950}
+  ],
+  "Varanasi": [
+    {name:"Cantt Bus Stop", lat:25.3210,lng:82.9870},
+    {name:"Godowlia", lat:25.3178,lng:82.9992},
+    {name:"Lal Bahadur Shastri", lat:25.3060,lng:82.9770},
+    {name:"BHU Gate", lat:25.2690,lng:82.9900},
+    {name:"Sarnath Road", lat:25.3500,lng:83.0100}
+  ]
+};
+
+var cities = {}, map, currentCity=null, busMarkers=[], stopMarkers=[], routes=[];
+
+// ENTER MAP
+function enterMap(){
+  var city = document.getElementById("citySelect").value;
+  if(!city){ alert("Please select a city"); return; }
+
+  if(!cities[city]) cities[city] = generateCity(city);
+  currentCity = cities[city];
+
+  showPage('mapPage');
+
+  if(!map){
+    map = L.map('map').setView(currentCity.center, 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+  } else {
+    map.setView(currentCity.center, 13);
+  }
+
+  setTimeout(()=>{ initMap(); map.invalidateSize(); },100);
+}
+
+// GENERATE CITY DATA
+function generateCity(name){
+  var center = cityCoords[name];
+  var city={center:center,zoom:13,stops:[],routes:[],buses:[]};
+
+  if(cityStops[name]){
+    city.stops = cityStops[name];
+  } else {
+    for(let i=0;i<5;i++){
+      let lat = center[0] + (Math.random()-0.5)*0.02;
+      let lng = center[1] + (Math.random()-0.5)*0.02;
+      city.stops.push({name:"Stop "+(i+1),lat:lat,lng:lng});
+    }
+  }
+
+  for(let r=1;r<=2;r++){
+    let coords = city.stops.map(s=>[s.lat + Math.random()*0.002-0.001,s.lng + Math.random()*0.002-0.001]);
+    coords.push(coords[0]);
+    city.routes.push({name:"Route "+r,coords:coords,color:r==1?"#2980b9":"#27ae60"});
+  }
+
+  city.routes.forEach(route=>{
+    for(let b=1;b<=3;b++){
+      let nextStopIndex = Math.floor(Math.random()*city.stops.length);
+      city.buses.push({
+        busId:route.name+"-"+b,
+        route:route.name,
+        position:Math.random()*0.5,
+        speed:0.001+Math.random()*0.001,
+        nextStop:city.stops[nextStopIndex].name,
+        color:route.color,
+        eta:Math.floor(Math.random()*60+30)
+      });
+    }
+  });
+
+  return city;
+}
+
+// INIT MAP
+function initMap(){
+  stopMarkers.forEach(m=>map.removeLayer(m));
+  busMarkers.forEach(m=>map.removeLayer(m));
+  stopMarkers=[]; busMarkers=[]; routes=[];
+
+  currentCity.stops.forEach(s=>{
+    let marker=L.marker([s.lat,s.lng],{icon:L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/684/684908.png',iconSize:[35,35],iconAnchor:[17,35]})}).addTo(map);
+    marker.bindPopup(`<b>${s.name}</b>`); stopMarkers.push(marker);
+  });
+
+  currentCity.routes.forEach(r=>{
+    routes.push(L.polyline(r.coords,{color:r.color,weight:3,opacity:0.5}).addTo(map));
+  });
+
+  currentCity.buses.forEach(b=>{
+    let route = currentCity.routes.find(r=>r.name===b.route);
+    let coord = route.coords[Math.floor(b.position)];
+    let icon=L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/61/61231.png',iconSize:[40,40],iconAnchor:[20,20]});
+    let marker=L.marker(coord,{icon:icon}).addTo(map);
+    marker.bindPopup(`<b>${b.busId}</b><br>Route: ${b.route}<br>Next Stop: ${b.nextStop}<br>ETA: <span id="eta-${b.busId}">${b.eta}</span>s`);
+    b.marker=marker; busMarkers.push(b);
+  });
+
+  animateBuses(); updateSidebar(); updateDetails();
+}
+
+// ANIMATE, SIDEBAR & DETAILS (same as before)
+function animateBuses(){
+  busMarkers.forEach((marker,i)=>{
+    let bus=currentCity.buses[i];
+    bus.position+=bus.speed;
+    let route=currentCity.routes.find(r=>r.name===bus.route);
+    if(bus.position >= route.coords.length-1) bus.position=0;
+    let start=route.coords[Math.floor(bus.position)];
+    let end=route.coords[Math.ceil(bus.position)];
+    let frac=bus.position%1;
+    marker.setLatLng([start[0]+(end[0]-start[0])*frac,start[1]+(end[1]-start[1])*frac]);
+    bus.eta=Math.max(0,bus.eta-0.05);
+    let etaEl=document.getElementById(`eta-${bus.busId}`);
+    if(etaEl) etaEl.innerText=Math.floor(bus.eta);
+  });
+  updateSidebar(); updateDetails();
+  requestAnimationFrame(animateBuses);
+}
+
+function updateSidebar(){
+  let busList=document.getElementById("busList"); busList.innerHTML='';
+  currentCity.buses.forEach(b=>{
+    let li=document.createElement('li'); li.className='bus-card';
+    li.classList.add(b.route.endsWith("1")?"gradient1":"gradient2");
+    li.innerHTML=`<strong>${b.busId}</strong> | Next Stop: <em>${b.nextStop}</em> | ETA: ${Math.floor(b.eta)}s`;
+    busList.appendChild(li);
+  });
+
+  let stopList=document.getElementById("stopList"); stopList.innerHTML='';
+  currentCity.stops.forEach(s=>{
+    let li=document.createElement('li'); li.className='stop-card'; li.innerText=s.name;
+    stopList.appendChild(li);
+  });
+}
+
+function updateDetails(){
+  let busDetails=document.getElementById("busDetails"); busDetails.innerHTML='';
+  currentCity.buses.forEach(b=>{
+    let li=document.createElement('li'); li.className='bus-card';
+    li.classList.add(b.route.endsWith("1")?"gradient1":"gradient2");
+    li.innerHTML=`<strong>${b.busId}</strong> | Route: ${b.route} | Next Stop: ${b.nextStop} | ETA: ${Math.floor(b.eta)}s`;
+    busDetails.appendChild(li);
+  });
+
+  let stopDetails=document.getElementById("stopDetails"); stopDetails.innerHTML='';
+  currentCity.stops.forEach(s=>{
+    let li=document.createElement('li'); li.className='stop-card'; li.innerText=s.name;
+    stopDetails.appendChild(li);
+  });
+}
+
+// INIT HOME
+showPage('homePage');
+</script>
+</body>
+</html>
